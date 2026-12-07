@@ -28,7 +28,22 @@ class GlobalReason:
     kind: ClassVar[str] = "global"
 
 
-Reason = DirectReason | DependencyReason | GlobalReason
+@dataclass(frozen=True)
+class ForcedReason:
+    """Everything was marked affected on request (``--all``)."""
+
+    kind: ClassVar[str] = "forced"
+
+
+Reason = DirectReason | DependencyReason | GlobalReason | ForcedReason
+
+
+@dataclass(frozen=True)
+class BaseRef:
+    """The commit HEAD is compared against, and how it was chosen."""
+
+    sha: str
+    source: str
 
 
 @dataclass(frozen=True)
@@ -43,16 +58,10 @@ class Detection:
     components: tuple[ComponentResult, ...]
     changed_files: tuple[str, ...]
     unowned_files: tuple[str, ...]
+    base: BaseRef | None = None
+    head: str | None = None
 
     @property
     def affected(self) -> tuple[str, ...]:
         """Names of affected components, in config order."""
         return tuple(c.name for c in self.components if c.affected)
-
-
-@dataclass(frozen=True)
-class BaseRef:
-    """The commit HEAD is compared against, and how it was chosen."""
-
-    sha: str
-    source: str

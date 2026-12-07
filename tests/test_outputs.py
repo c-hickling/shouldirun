@@ -1,15 +1,18 @@
 import io
 import json
+from dataclasses import replace
 
 import pytest
 from rich.console import Console
 
 from shouldirun.config import parse_config
 from shouldirun.model import (
+    BaseRef,
     ComponentResult,
     DependencyReason,
     Detection,
     DirectReason,
+    ForcedReason,
     GlobalReason,
     Reason,
 )
@@ -133,3 +136,37 @@ def test_render_table_singular_file() -> None:
     buf = io.StringIO()
     render_table(d, Console(file=buf, width=120, color_system=None))
     assert "1 changed file, 1 of 1 components affected" in buf.getvalue()
+
+
+BASED = replace(D, base=BaseRef("a" * 40, "local: merge-base with origin/main"), head="b" * 40)
+
+
+def test_json_base_and_head() -> None:
+    out = to_dict(BASED)
+    assert out["base"] == {"sha": "a" * 40, "source": "local: merge-base with origin/main"}
+    assert out["head"] == "b" * 40
+
+
+def test_json_forced_reason() -> None:
+    d = Detection(
+        components=(ComponentResult("a", True, (ForcedReason(),)),),
+        changed_files=(),
+        unowned_files=(),
+    )
+    assert to_dict(d)["components"]["a"]["reasons"] == [{"kind": "forced"}]
+
+
+def test_describe_forced() -> None:
+    assert describe_reason(ForcedReason()) == "forced (--all)"
+
+
+def test_table_shows_base_and_head() -> None:
+    buf = io.StringIO()
+    render_table(BASED, Console(file=buf, width=120, color_system=None))
+    assert "base aaaaaaa (local: merge-base with origin/main), head bbbbbbb" in buf.getvalue()
+
+
+def test_table_without_base_has_no_base_line() -> None:
+    buf = io.StringIO()
+    render_table(D, Console(file=buf, width=120, color_system=None))
+    assert "base " not in buf.getvalue()

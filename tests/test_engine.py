@@ -2,8 +2,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from shouldirun.config import Config, parse_config
-from shouldirun.engine import dependents, detect
-from shouldirun.model import DependencyReason, DirectReason, GlobalReason
+from shouldirun.engine import dependents, detect, detect_all
+from shouldirun.model import DependencyReason, DirectReason, ForcedReason, GlobalReason
 
 CFG = parse_config(
     {
@@ -125,3 +125,10 @@ def test_expansion_is_closed_and_deterministic(files: list[str]) -> None:
     for c in affected:
         assert set(reverse[c]) <= affected
     assert set(detect(CFG, list(reversed(files))).affected) == affected
+
+
+def test_detect_all_forces_everything() -> None:
+    d = detect_all(CFG)
+    assert d.affected == ("shared", "api", "worker", "web", "gateway")
+    assert all(c.reasons == (ForcedReason(),) for c in d.components)
+    assert d.changed_files == ()

@@ -3,7 +3,7 @@
 from rich.console import Console
 from rich.table import Table
 
-from shouldirun.model import DependencyReason, Detection, DirectReason, Reason
+from shouldirun.model import DependencyReason, Detection, DirectReason, ForcedReason, Reason
 
 
 def _files(files: tuple[str, ...]) -> str:
@@ -16,6 +16,8 @@ def describe_reason(reason: Reason) -> str:
         return f"changed: {_files(reason.files)}"
     if isinstance(reason, DependencyReason):
         return f"depends on {reason.via}"
+    if isinstance(reason, ForcedReason):
+        return "forced (--all)"
     return f"global trigger: {_files(reason.files)}"
 
 
@@ -36,6 +38,11 @@ def render_table(detection: Detection, console: Console) -> None:
         f"{len(detection.affected)} of {len(detection.components)} components affected",
         overflow="fold",
     )
+    if detection.base:
+        head = f", head {detection.head[:7]}" if detection.head else ""
+        console.print(
+            f"base {detection.base.sha[:7]} ({detection.base.source}){head}", overflow="fold"
+        )
     if detection.unowned_files:
         console.print(
             f"Unowned files (affect nothing): {', '.join(detection.unowned_files)}",

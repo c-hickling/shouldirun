@@ -13,6 +13,7 @@ from shouldirun.model import (
     DependencyReason,
     Detection,
     DirectReason,
+    ForcedReason,
     GlobalReason,
     Reason,
 )
@@ -71,4 +72,16 @@ def detect(config: Config, changed_files: Iterable[str]) -> Detection:
         components=tuple(results),
         changed_files=tuple(files),
         unowned_files=tuple(unowned),
+    )
+
+
+def detect_all(config: Config) -> Detection:
+    """Mark every component affected (``--all``), without looking at any files."""
+    return Detection(
+        components=tuple(
+            ComponentResult(name=name, affected=True, reasons=(ForcedReason(),))
+            for name in config.components
+        ),
+        changed_files=(),
+        unowned_files=(),
     )
