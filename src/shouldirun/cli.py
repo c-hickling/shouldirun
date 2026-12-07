@@ -123,6 +123,10 @@ def changed(
 ) -> None:
     """List the components affected by the changes on this branch, and why."""
     with _errors():
+        # Silently preferring one source would drop the others; --files with --all would
+        # under-build. Make the conflict an error instead.
+        if sum((files is not None, all_, base is not None)) > 1:
+            raise ShouldirunError("use only one of --files, --all and --base")
         git = Git.discover(Path.cwd())
         _, cfg = _load(config, git)
         if files is not None:

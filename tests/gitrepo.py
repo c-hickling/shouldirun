@@ -37,9 +37,11 @@ class Repo:
     def set_ref(self, ref: str, sha: str) -> None:
         self.git("update-ref", ref, sha)
 
-    def shallow_clone(self, dest: Path) -> "Repo":
+    def shallow_clone(self, dest: Path, branch: str | None = None) -> "Repo":
+        """``git clone --depth 1`` (single-branch, like CI checkouts) of ``branch`` or HEAD."""
+        extra = ["--branch", branch] if branch else []
         subprocess.run(
-            ["git", "clone", "-q", "--depth", "1", f"file://{self.path}", str(dest)],
+            ["git", "clone", "-q", "--depth", "1", *extra, f"file://{self.path}", str(dest)],
             capture_output=True,
             text=True,
             check=True,

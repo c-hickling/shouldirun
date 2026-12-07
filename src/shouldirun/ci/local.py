@@ -30,5 +30,5 @@ def resolve_local_base(git: Git, default_branch: str) -> BaseRef:
         return BaseRef(merge_base, f"local: merge-base with {candidate}")
     raise GitError(
         f"cannot find origin/{default_branch} or {default_branch} to compare against; "
-        "pass --base REF, --files or --all"
+        f"pass --base REF, --files or --all{shallow_suffix(git)}"
     )

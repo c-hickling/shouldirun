@@ -110,3 +110,11 @@ def test_head_in_empty_repo_is_git_error(repo: Repo) -> None:
 def test_git_env_is_clean() -> None:
     allowed = {"GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL"}
     assert not any(k.startswith("GIT_") and k not in allowed for k in os.environ)
+
+
+def test_discover_broken_repo_reports_git_error(tmp_path: Path) -> None:
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
+    with pytest.raises(GitError, match=r"not a git repository: "):
+        Git.discover(broken)

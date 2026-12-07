@@ -24,7 +24,8 @@ def config_warnings(config: Config, tracked: Sequence[str]) -> list[str]:
             for p in component.paths
             if not _matches_any(p, tracked)
         )
-        owned = [f for f in tracked if compile_patterns(component.paths).match_file(f)]
+        paths = compile_patterns(component.paths)
+        owned = [f for f in tracked if paths.match_file(f)]
         ignore = compile_patterns(component.ignore)
         if component.ignore and owned and all(ignore.match_file(f) for f in owned):
             warnings.append(f"components.{name}: ignore excludes every file matched by paths")

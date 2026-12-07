@@ -171,3 +171,21 @@ def test_validate_outside_repo_notes_skip(tmp_path: Path, monkeypatch: pytest.Mo
     result = runner.invoke(app, ["validate"])
     assert result.exit_code == 0, result.stderr
     assert "skipped checks against tracked files" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--files", "a/x", "--all"],
+        ["--files", "a/x", "--base", "HEAD"],
+        ["--all", "--base", "HEAD"],
+    ],
+)
+def test_conflicting_change_sources_are_usage_errors(
+    args: list[str], repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", *args])
+    assert result.exit_code == 1
+    assert "only one of --files, --all and --base" in result.stderr

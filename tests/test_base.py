@@ -100,3 +100,13 @@ def test_local_branch_without_common_history(repo: Repo) -> None:
     repo.commit({"z.txt": "z"})
     with pytest.raises(GitError, match=r"no common history between main and HEAD"):
         resolve_base(Git(repo.path), Settings(), None)
+
+
+def test_local_shallow_single_branch_clone_gets_hint(repo: Repo, tmp_path: Path) -> None:
+    repo.commit({"a.txt": "1"})
+    repo.branch("feat")
+    repo.commit({"b.txt": "2"})
+    clone = repo.shallow_clone(tmp_path / "clone", branch="feat")
+    with pytest.raises(GitError, match=r"cannot find origin/main or main") as exc:
+        resolve_base(Git(clone.path), Settings(), None)
+    assert "fetch-depth: 0" in str(exc.value)

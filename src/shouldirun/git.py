@@ -25,13 +25,19 @@ class Git:
 
     @classmethod
     def discover(cls, cwd: Path) -> "Git | None":
-        """The repository containing ``cwd``, or None (not a repo, or git not installed)."""
+        """The repository containing ``cwd``, or None (not a repo, or git not installed).
+
+        Other failures (a broken ``.git``, "dubious ownership" in CI containers) raise
+        GitError with git's own message rather than pretending there is no repo.
+        """
         try:
             proc = _exec(["rev-parse", "--show-toplevel"], cwd)
         except FileNotFoundError:
             return None
         if proc.returncode != 0:
-            return None
+            if "not a git repository (or any" in proc.stderr:
+                return None
+            raise GitError(f"git rev-parse --show-toplevel failed: {proc.stderr.strip()}")
         return cls(Path(proc.stdout.strip()).resolve())
 
     def _run(self, *args: str) -> str:
