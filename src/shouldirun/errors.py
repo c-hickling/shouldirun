@@ -11,3 +11,9 @@ class ConfigError(ShouldirunError):
     """The config file is missing, unreadable or invalid."""
 
     exit_code = 1
+
+
+class GitError(ShouldirunError):
+    """A git command failed, or the base commit could not be resolved."""
+
+    exit_code = 2
