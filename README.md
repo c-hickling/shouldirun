@@ -6,6 +6,14 @@ Supports Azure Pipelines and GitHub Actions.
 
 > **Status:** early development. See [docs/design.md](docs/design.md) for the design and roadmap.
 
+## Usage
+
+From a branch in a repo with a `shouldirun.yaml` at its root (see [examples/monorepo](examples/monorepo/shouldirun.yaml)):
+
+```bash
+shouldirun changed                       # what a PR from this branch would affect
+```
+
 ## Development
 
 ```bash

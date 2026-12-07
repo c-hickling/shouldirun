@@ -12,6 +12,7 @@ import typer
 from rich.console import Console
 
 from shouldirun import __version__
+from shouldirun.checks import config_warnings
 from shouldirun.ci import changed_files, resolve_base
 from shouldirun.config import Config, load_config
 from shouldirun.engine import detect, detect_all
@@ -148,10 +149,26 @@ def changed(
 
 
 @app.command()
-def validate(config: ConfigOption = None) -> None:
-    """Check the config file for errors."""
+def validate(
+    strict: Annotated[bool, typer.Option("--strict", help="Treat warnings as errors.")] = False,
+    config: ConfigOption = None,
+) -> None:
+    """Check the config file, and its patterns against the repo's tracked files."""
     with _errors():
-        path, cfg = _load(config, Git.discover(Path.cwd()))
+        git = Git.discover(Path.cwd())
+        path, cfg = _load(config, git)
+        if git is None:
+            typer.echo(
+                "note: not inside a git repository; skipped checks against tracked files",
+                err=True,
+            )
+            warnings = []
+        else:
+            warnings = config_warnings(cfg, git.ls_files())
+        for warning in warnings:
+            _warn(warning)
+        if strict and warnings:
+            raise ShouldirunError(f"{len(warnings)} warning(s) with --strict")
         typer.echo(f"{path} is valid ({len(cfg.components)} components)")
 
 

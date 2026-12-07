@@ -138,3 +138,36 @@ def test_force_push_warning_on_stderr_json_clean(
     assert result.exit_code == 0, result.stderr
     assert json.loads(result.stdout)["affected"] == ["shared", "api", "worker"]
     assert "warning: " in result.stderr
+
+
+def add_unmatched_component(repo: Repo) -> None:
+    repo.commit(
+        {"shouldirun.yaml": EXAMPLE_CONFIG + '\n  ghost:\n    paths: ["services/ghost/**"]\n'}
+    )
+
+
+def test_validate_warns_in_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    add_unmatched_component(repo)
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["validate"])
+    assert result.exit_code == 0, result.stderr
+    assert "warning: components.ghost.paths" in result.stderr
+    assert "is valid" in result.stdout
+
+
+def test_validate_strict_fails_on_warnings(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    add_unmatched_component(repo)
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["validate", "--strict"])
+    assert result.exit_code == 1
+    assert "4 warning(s) with --strict" in result.stderr
+
+
+def test_validate_outside_repo_notes_skip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "shouldirun.yaml").write_text(EXAMPLE_CONFIG, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["validate"])
+    assert result.exit_code == 0, result.stderr
+    assert "skipped checks against tracked files" in result.stderr

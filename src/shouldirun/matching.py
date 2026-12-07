@@ -25,7 +25,8 @@ def normalize_path(path: str) -> str:
     return path
 
 
-def _spec(patterns: Iterable[str]) -> pathspec.PathSpec[pathspec.Pattern]:
+def compile_patterns(patterns: Iterable[str]) -> pathspec.PathSpec[pathspec.Pattern]:
+    """Compile root-anchored gitignore-style patterns."""
     return pathspec.PathSpec.from_lines("gitignore", [anchor(p) for p in patterns])
 
 
@@ -33,9 +34,10 @@ class Matcher:
     """Precompiled patterns for one config."""
 
     def __init__(self, config: Config) -> None:
-        self._global = _spec(config.global_triggers)
+        self._global = compile_patterns(config.global_triggers)
         self._components = [
-            (name, _spec(c.paths), _spec(c.ignore)) for name, c in config.components.items()
+            (name, compile_patterns(c.paths), compile_patterns(c.ignore))
+            for name, c in config.components.items()
         ]
 
     def is_global_trigger(self, path: str) -> bool:
