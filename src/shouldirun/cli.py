@@ -3,6 +3,7 @@
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -11,9 +12,11 @@ import typer
 from rich.console import Console
 
 from shouldirun import __version__
-from shouldirun.config import load_config
-from shouldirun.engine import detect
-from shouldirun.errors import ShouldirunError
+from shouldirun.ci import changed_files, resolve_base
+from shouldirun.config import Config, load_config
+from shouldirun.engine import detect, detect_all
+from shouldirun.errors import GitError, ShouldirunError
+from shouldirun.git import Git
 from shouldirun.outputs.graph import render_graph_text
 from shouldirun.outputs.json import render_json
 from shouldirun.outputs.table import render_table
@@ -24,7 +27,7 @@ app = typer.Typer(
     help="Tell CI which monorepo components changed.",
 )
 
-DEFAULT_CONFIG = Path("shouldirun.yaml")
+CONFIG_NAME = "shouldirun.yaml"
 
 # Base class of Click's usage and parameter errors. Typer >=0.2x vendors Click and older
 # Typer uses the click package, so find it through a public Typer class rather than importing.
@@ -33,7 +36,12 @@ _CLICK_EXCEPTION: type[Exception] = next(
 )
 
 ConfigOption = Annotated[
-    Path, typer.Option("--config", help="Path to the config file.", show_default=True)
+    Path | None,
+    typer.Option(
+        "--config",
+        help=f"Path to the config file. [default: <repo root>/{CONFIG_NAME}]",
+        show_default=False,
+    ),
 ]
 
 
@@ -44,6 +52,16 @@ class OutputFormat(StrEnum):
 
 class GraphFormat(StrEnum):
     text = "text"
+
+
+def _load(explicit: Path | None, git: Git | None) -> tuple[Path, Config]:
+    """Load the config: ``--config`` as given, else at the repo root, else in the cwd."""
+    path = explicit or (git.root / CONFIG_NAME if git else Path(CONFIG_NAME))
+    return path, load_config(path)
+
+
+def _warn(message: str) -> None:
+    typer.echo(f"warning: {message}", err=True)
 
 
 @contextmanager
@@ -90,18 +108,39 @@ def changed(
         list[str] | None,
         typer.Option("--files", help="A changed file (repeatable). Skips git."),
     ] = None,
+    all_: Annotated[
+        bool, typer.Option("--all", help="Mark every component affected. Skips git.")
+    ] = False,
+    base: Annotated[
+        str | None,
+        typer.Option("--base", help="Compare against this ref instead of the default branch."),
+    ] = None,
     output_format: Annotated[
         OutputFormat, typer.Option("--format", help="Output format.")
     ] = OutputFormat.table,
-    config: ConfigOption = DEFAULT_CONFIG,
+    config: ConfigOption = None,
 ) -> None:
-    """List the components affected by the changed files, and why."""
+    """List the components affected by the changes on this branch, and why."""
     with _errors():
-        if files is None:
-            raise ShouldirunError("git-based detection is not available yet; pass --files")
-        # A value may hold several paths, e.g. --files "$(git diff --name-only ...)".
-        paths = [line for value in files for line in value.splitlines()]
-        detection = detect(load_config(config), paths)
+        git = Git.discover(Path.cwd())
+        _, cfg = _load(config, git)
+        if files is not None:
+            # A value may hold several paths, e.g. --files "$(git diff --name-only ...)".
+            paths = [line for value in files for line in value.splitlines()]
+            detection = detect(cfg, paths)
+        elif all_:
+            detection = detect_all(cfg)
+        else:
+            if git is None:
+                raise GitError(
+                    "not inside a git repository (or git is not installed); pass --files or --all"
+                )
+            base_ref = resolve_base(git, cfg.settings, base)
+            detection = replace(
+                detect(cfg, changed_files(git, base_ref, _warn)),
+                base=base_ref,
+                head=git.head(),
+            )
         if output_format is OutputFormat.json:
             render_json(detection, sys.stdout)
         else:
@@ -109,11 +148,11 @@ def changed(
 
 
 @app.command()
-def validate(config: ConfigOption = DEFAULT_CONFIG) -> None:
+def validate(config: ConfigOption = None) -> None:
     """Check the config file for errors."""
     with _errors():
-        loaded = load_config(config)
-        typer.echo(f"{config} is valid ({len(loaded.components)} components)")
+        path, cfg = _load(config, Git.discover(Path.cwd()))
+        typer.echo(f"{path} is valid ({len(cfg.components)} components)")
 
 
 @app.command()
@@ -121,11 +160,12 @@ def graph(
     output_format: Annotated[
         GraphFormat, typer.Option("--format", help="Output format.")
     ] = GraphFormat.text,
-    config: ConfigOption = DEFAULT_CONFIG,
+    config: ConfigOption = None,
 ) -> None:
     """Print the component dependency graph."""
     with _errors():
-        typer.echo(render_graph_text(load_config(config)), nl=False)
+        _, cfg = _load(config, Git.discover(Path.cwd()))
+        typer.echo(render_graph_text(cfg), nl=False)
 
 
 def main() -> None:

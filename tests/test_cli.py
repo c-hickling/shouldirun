@@ -95,12 +95,6 @@ def test_changed_repeatable_files() -> None:
     assert json.loads(result.stdout)["affected"] == ["api", "web"]
 
 
-def test_changed_without_files_is_usage_error() -> None:
-    result = runner.invoke(app, ["changed", "--config", EXAMPLE])
-    assert result.exit_code == 1
-    assert "--files" in result.stderr
-
-
 def test_missing_config_is_clean_error() -> None:
     result = runner.invoke(app, ["changed", "--config", "nope.yaml", "--files", "a"])
     assert result.exit_code == 1

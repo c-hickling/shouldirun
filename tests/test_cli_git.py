@@ -1,0 +1,140 @@
+"""`shouldirun changed` against real temporary git repositories."""
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from shouldirun.cli import app
+from tests.gitrepo import Repo
+
+runner = CliRunner()
+EXAMPLE_CONFIG = Path("examples/monorepo/shouldirun.yaml").read_text(encoding="utf-8")
+
+
+def make_monorepo(repo: Repo) -> str:
+    """Commit the example config plus one file per component on main; origin/main points at it."""
+    sha = repo.commit(
+        {
+            "shouldirun.yaml": EXAMPLE_CONFIG,
+            "libs/shared/u.py": "u",
+            "services/api/m.py": "same content\n" * 20,
+            "services/worker/w.py": "w",
+            "apps/web/main.ts": "m",
+        }
+    )
+    repo.set_ref("refs/remotes/origin/main", sha)
+    return sha
+
+
+def run_json(*args: str) -> dict[str, Any]:
+    result = runner.invoke(app, ["changed", "--format", "json", *args])
+    assert result.exit_code == 0, result.stderr
+    data: dict[str, Any] = json.loads(result.stdout)
+    return data
+
+
+def test_changed_uses_git_by_default(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    head = repo.commit({"libs/shared/u.py": "changed"})
+    monkeypatch.chdir(repo.path)
+    out = run_json()
+    assert out["affected"] == ["shared", "api", "worker"]
+    assert out["base"]["source"] == "local: merge-base with origin/main"
+    assert out["head"] == head
+
+
+def test_changed_from_subdirectory_finds_root_config(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"libs/shared/u.py": "changed"})
+    monkeypatch.chdir(repo.path / "services")
+    assert run_json()["affected"] == ["shared", "api", "worker"]
+
+
+def test_changed_rename_across_components(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"services/api/m.py": None, "services/worker/m.py": "same content\n" * 20})
+    monkeypatch.chdir(repo.path)
+    assert run_json()["affected"] == ["api", "worker"]
+
+
+def test_changed_deleted_file_counts(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/main.ts": None})
+    monkeypatch.chdir(repo.path)
+    assert run_json()["affected"] == ["web"]
+
+
+def test_changed_on_default_branch_is_empty(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    monkeypatch.chdir(repo.path)
+    assert run_json()["affected"] == []
+
+
+def test_changed_explicit_base(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/x.ts": "a"})
+    repo.commit({"libs/shared/u.py": "b"})
+    monkeypatch.chdir(repo.path)
+    assert run_json("--base", "HEAD~1")["affected"] == ["shared", "api", "worker"]
+
+
+def test_changed_all(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    monkeypatch.chdir(repo.path)
+    out = run_json("--all")
+    assert out["affected"] == ["shared", "api", "worker", "web"]
+    assert out["components"]["web"]["reasons"] == [{"kind": "forced"}]
+
+
+def test_changed_outside_repo_is_exit_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "shouldirun.yaml").write_text(EXAMPLE_CONFIG, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["changed"])
+    assert result.exit_code == 2
+    assert "not inside a git repository" in result.stderr
+
+
+def test_changed_shallow_clone_exit_2(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = make_monorepo(repo)
+    repo.commit({"libs/shared/u.py": "2"})
+    repo.commit({"libs/shared/u.py": "3"})
+    clone = repo.shallow_clone(tmp_path / "clone")
+    monkeypatch.chdir(clone.path)
+    result = runner.invoke(app, ["changed", "--base", first])
+    assert result.exit_code == 2
+    assert "fetch-depth: 0" in result.stderr
+    assert "Traceback" not in result.stdout + result.stderr
+
+
+def test_files_still_skip_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "shouldirun.yaml").write_text(EXAMPLE_CONFIG, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert run_json("--files", "apps/web/a.ts")["affected"] == ["web"]
+
+
+def test_force_push_warning_on_stderr_json_clean(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    repo.branch("other")
+    unrelated = repo.commit({"apps/web/main.ts": "other"})
+    repo.checkout("main")
+    repo.branch("feat")
+    repo.commit({"libs/shared/u.py": "feat"})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "json", "--base", unrelated])
+    assert result.exit_code == 0, result.stderr
+    assert json.loads(result.stdout)["affected"] == ["shared", "api", "worker"]
+    assert "warning: " in result.stderr
