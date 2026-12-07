@@ -5,7 +5,7 @@ import pytest
 
 from shouldirun.ci import changed_files, detect_environment, resolve_base
 from shouldirun.config import Settings
-from shouldirun.errors import GitError
+from shouldirun.errors import GitError, UnknownBaseError
 from shouldirun.git import Git
 from shouldirun.model import BaseRef
 from tests.gitrepo import Repo
@@ -140,3 +140,17 @@ def test_explicit_base_wins_over_ci(repo: Repo) -> None:
     repo.commit({"a.txt": "2"})
     env = {"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "push"}  # no payload: would fail
     assert resolve_base(Git(repo.path), Settings(), "HEAD~1", env, no_http).sha == c1
+
+
+def test_base_ahead_of_head_is_unknown_base(repo: Repo) -> None:
+    """Rebuilding an older commit after a newer one succeeded: an empty diff would skip it."""
+    old = repo.commit({"a.txt": "1"})
+    newer = repo.commit({"a.txt": "2"})
+    repo.checkout(old)
+    with pytest.raises(UnknownBaseError, match=r"HEAD is behind the base"):
+        changed_files(Git(repo.path), BaseRef(newer, "azure: last successful build 9"), print)
+
+
+def test_base_equal_to_head_is_empty_not_unknown(repo: Repo) -> None:
+    head = repo.commit({"a.txt": "1"})
+    assert changed_files(Git(repo.path), BaseRef(head, "--base HEAD"), print) == []

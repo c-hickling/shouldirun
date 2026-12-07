@@ -47,6 +47,24 @@ _SOURCES = {
 }
 
 
+def _check_pull_request_head(git: Git, payload: Any) -> None:
+    """HEAD must contain the PR's commits, or the diff would silently miss them.
+
+    pull_request checks out the merge commit (the PR head is its parent); pull_request_target
+    checks out the *base* branch by default, which would make the diff empty.
+    """
+    try:
+        head_sha = payload["pull_request"]["head"]["sha"]
+    except (KeyError, TypeError):
+        head_sha = None
+    head = git.resolve_commit(head_sha) if isinstance(head_sha, str) and head_sha else None
+    if head is None or not git.is_ancestor(head, "HEAD"):
+        raise UnknownBaseError(
+            "HEAD is not the pull request head; check out "
+            "${{ github.event.pull_request.head.sha }} (or the merge ref) before running shouldirun"
+        )
+
+
 def resolve_github_base(git: Git, env: Mapping[str, str], default_branch: str) -> BaseRef:
     event = env.get("GITHUB_EVENT_NAME", "")
     if event not in _SOURCES:
@@ -59,7 +77,15 @@ def resolve_github_base(git: Git, env: Mapping[str, str], default_branch: str) -
             f"cannot read the github event payload: no base commit for '{event}' ({exc})"
         ) from None
 
-    if sha is None:  # first push of a new branch: compare with the default branch
+    if event in ("pull_request", "pull_request_target"):
+        _check_pull_request_head(git, payload)
+
+    if sha is None:  # first push of a ref: only a new branch has something to compare with
+        ref = payload.get("ref", "") if isinstance(payload, dict) else ""
+        if ref.startswith("refs/tags/") or ref == f"refs/heads/{default_branch}":
+            raise UnknownBaseError(
+                f"the push that created {ref} has no previous commit to compare against"
+            )
         local = resolve_local_base(git, default_branch)
         candidate = local.source.removeprefix("local: merge-base with ")
         return BaseRef(local.sha, f"github: new branch, merge-base with {candidate}")

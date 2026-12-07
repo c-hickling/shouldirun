@@ -32,6 +32,7 @@ def builds_url(env: Mapping[str, str]) -> str:
             "statusFilter": "completed",
             "resultFilter": "succeeded",
             "$top": "1",
+            "queryOrder": "finishTimeDescending",  # newest first; $top=1 is then the latest
             "api-version": "7.1",
         }
     )

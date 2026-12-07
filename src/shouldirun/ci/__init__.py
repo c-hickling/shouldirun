@@ -8,7 +8,7 @@ from shouldirun.ci.github import resolve_github_base
 from shouldirun.ci.http import HttpGet
 from shouldirun.ci.local import SHALLOW_HINT, resolve_local_base, shallow_suffix
 from shouldirun.config import Settings
-from shouldirun.errors import GitError
+from shouldirun.errors import GitError, UnknownBaseError
 from shouldirun.git import Git
 from shouldirun.model import BaseRef
 
@@ -55,6 +55,9 @@ def changed_files(git: Git, base: BaseRef, warn: Callable[[str], None]) -> list[
     short = base.sha[:7]
     if git.merge_base(base.sha, "HEAD") is None:
         raise GitError(f"no common history between base {short} and HEAD{shallow_suffix(git)}")
+    if base.sha != git.head() and git.is_ancestor("HEAD", base.sha):
+        # e.g. a manual rebuild of an older commit: the diff would be empty and skip everything
+        raise UnknownBaseError(f"HEAD is behind the base {short} (rebuilding an older commit?)")
     if not git.is_ancestor(base.sha, "HEAD"):
         warn(
             f"base {short} is not an ancestor of HEAD (force push?); "

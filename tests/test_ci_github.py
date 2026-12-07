@@ -20,8 +20,8 @@ def event_env(tmp_path: Path, name: str, payload: object) -> dict[str, str]:
 def test_pull_request_uses_base_sha(repo: Repo, tmp_path: Path, event: str) -> None:
     c1 = repo.commit({"a.txt": "1"})
     repo.branch("feat")
-    repo.commit({"b.txt": "2"})
-    env = event_env(tmp_path, event, {"pull_request": {"base": {"sha": c1}}})
+    head = repo.commit({"b.txt": "2"})
+    env = event_env(tmp_path, event, {"pull_request": {"base": {"sha": c1}, "head": {"sha": head}}})
     assert resolve_github_base(Git(repo.path), env, "main") == BaseRef(
         c1, "github: pull_request base"
     )
@@ -92,4 +92,35 @@ def test_missing_or_bad_payload_is_unknown_base(repo: Repo, tmp_path: Path, case
     elif case == "missing_key":
         path.write_text("{}", encoding="utf-8")
     with pytest.raises(UnknownBaseError, match=r"cannot read the github event payload"):
+        resolve_github_base(Git(repo.path), env, "main")
+
+
+def test_pull_request_target_with_base_checkout_is_unknown_base(repo: Repo, tmp_path: Path) -> None:
+    """pull_request_target checks out the base branch by default, not the PR."""
+    c1 = repo.commit({"a.txt": "1"})
+    repo.branch("feat")
+    pr_head = repo.commit({"c/x": "pr change"})
+    repo.checkout("main")
+    payload = {"pull_request": {"base": {"sha": c1}, "head": {"sha": pr_head}}}
+    env = event_env(tmp_path, "pull_request_target", payload)
+    with pytest.raises(UnknownBaseError, match=r"HEAD is not the pull request head"):
+        resolve_github_base(Git(repo.path), env, "main")
+
+
+def test_pull_request_head_not_in_clone_is_unknown_base(repo: Repo, tmp_path: Path) -> None:
+    c1 = repo.commit({"a.txt": "1"})
+    payload = {"pull_request": {"base": {"sha": c1}, "head": {"sha": "ab" * 20}}}
+    env = event_env(tmp_path, "pull_request", payload)
+    with pytest.raises(UnknownBaseError, match=r"HEAD is not the pull request head"):
+        resolve_github_base(Git(repo.path), env, "main")
+
+
+@pytest.mark.parametrize("ref", ["refs/tags/v1", "refs/heads/main"])
+def test_push_creating_tag_or_default_branch_is_unknown_base(
+    repo: Repo, tmp_path: Path, ref: str
+) -> None:
+    c1 = repo.commit({"a.txt": "1"})
+    repo.set_ref("refs/remotes/origin/main", c1)
+    env = event_env(tmp_path, "push", {"before": "0" * 40, "ref": ref})
+    with pytest.raises(UnknownBaseError, match=r"has no previous commit to compare against"):
         resolve_github_base(Git(repo.path), env, "main")

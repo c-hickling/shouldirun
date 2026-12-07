@@ -28,9 +28,10 @@ jobs:
         env:
           SYSTEM_ACCESSTOKEN: $(System.AccessToken) # needed to find the last successful build
 
-  - job: TestPackage
+  - job: Tests
     dependsOn: Detect
-    condition: eq(dependencies.Detect.outputs['gate.package'], 'true')
+    # Gate on `tests`, not `package`: tests depends_on package, so it covers both.
+    condition: eq(dependencies.Detect.outputs['gate.tests'], 'true')
     steps:
       - task: UsePythonVersion@0
         inputs:

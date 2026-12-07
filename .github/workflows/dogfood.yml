@@ -19,7 +19,7 @@ jobs:
     outputs:
       any: ${{ steps.gate.outputs.any }}
       components: ${{ steps.gate.outputs.components }}
-      package: ${{ steps.gate.outputs.package }}
+      tests: ${{ steps.gate.outputs.tests }}
       docs: ${{ steps.gate.outputs.docs }}
     steps:
       - uses: actions/checkout@v7
@@ -42,9 +42,10 @@ jobs:
     steps:
       - run: echo "would build and test ${{ matrix.component }}"
 
-  package-tests:
+  tests:
+    # Gate on `tests`, not `package`: tests depends_on package, so it covers both.
     needs: detect
-    if: needs.detect.outputs.package == 'true'
+    if: needs.detect.outputs.tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

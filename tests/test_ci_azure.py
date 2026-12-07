@@ -43,7 +43,7 @@ def test_builds_url_exact() -> None:
     assert builds_url(ENV) == (
         "https://dev.azure.com/org/My%20Project/_apis/build/builds?definitions=7"
         "&branchName=refs%2Fheads%2Fmain&statusFilter=completed&resultFilter=succeeded"
-        "&%24top=1&api-version=7.1"
+        "&%24top=1&queryOrder=finishTimeDescending&api-version=7.1"
     )
 
 

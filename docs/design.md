@@ -184,6 +184,7 @@ GET {SYSTEM_COLLECTIONURI}{SYSTEM_TEAMPROJECT}/_apis/build/builds
     &statusFilter=completed
     &resultFilter=succeeded
     &$top=1
+    &queryOrder=finishTimeDescending
     &api-version=7.1
 Authorization: Bearer {SYSTEM_ACCESSTOKEN}
 ```
@@ -259,7 +260,7 @@ All formats are rendered from the same `Detection` object.
 
 Usage: `condition: eq(dependencies.Detect.outputs['gate.api'], 'true')`.
 
-The names `any` and `affected` are reserved, so the validator rejects components with those names.
+The names `any`, `affected` and `components` are reserved (they are output names in one CI system or the other), so the validator rejects components with those names.
 
 **github:** appended to `$GITHUB_OUTPUT`. It is an error if the variable is unset.
 
@@ -358,7 +359,7 @@ Each phase ends with something working, merged to `main` and green in CI.
 - `ci/github.py`: every event in §6.2, plus `github` output and the step summary.
 - `ci/azure.py`: PR and CI handling, the REST lookup, the missing-token message, plus `azure` output.
 - `on_unknown_base` handling.
-- `examples/monorepo/` with its own `shouldirun.yaml`, plus a `dogfood.yml` workflow that runs the tool against it and gates matrix jobs on the result.
+- A root `shouldirun.yaml` describing this repository, plus a `dogfood.yml` workflow that runs the tool on the repo's own changes and gates jobs on the result. (Planned against `examples/monorepo/`, but patterns are relative to the repo root (§4.1), so a nested config can't match its own files; dogfooding on the real repo also exercises real diffs.)
 - **Azure manual checklist**, run in a free Azure DevOps project: a PR build, a single push, a batched push (with `batch: true`, push 3 commits quickly), the first build on a new branch, and a missing-token warning. Record the results in `docs/azure-verification.md`.
 
 **Done when:** both the GitHub and Azure example pipelines skip and run the right jobs for each scenario on the checklist.
@@ -389,7 +390,7 @@ Each phase ends with something working, merged to `main` and green in CI.
 - Patterns are anchored to the repo root.
 - Renames count as both a delete and an add.
 - Only `succeeded` Azure builds count as green.
-- Component names are `^[a-z][a-z0-9_]*$`, and `any` and `affected` are reserved.
+- Component names are `^[a-z][a-z0-9_]*$`, and `any`, `affected` and `components` are reserved.
 
 **Open, to settle during the build:**
 
