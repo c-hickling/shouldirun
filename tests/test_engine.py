@@ -2,8 +2,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from shouldirun.config import Config, parse_config
-from shouldirun.engine import dependents, detect, detect_all
-from shouldirun.model import DependencyReason, DirectReason, ForcedReason, GlobalReason
+from shouldirun.engine import dependents, detect, detect_all, detect_fallback
+from shouldirun.model import (
+    DependencyReason,
+    DirectReason,
+    FallbackReason,
+    ForcedReason,
+    GlobalReason,
+)
 
 CFG = parse_config(
     {
@@ -132,3 +138,9 @@ def test_detect_all_forces_everything() -> None:
     assert d.affected == ("shared", "api", "worker", "web", "gateway")
     assert all(c.reasons == (ForcedReason(),) for c in d.components)
     assert d.changed_files == ()
+
+
+def test_detect_fallback_marks_everything() -> None:
+    d = detect_fallback(CFG, "no successful build yet")
+    assert d.affected == ("shared", "api", "worker", "web", "gateway")
+    assert all(c.reasons == (FallbackReason("no successful build yet"),) for c in d.components)

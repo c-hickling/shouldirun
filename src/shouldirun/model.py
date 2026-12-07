@@ -35,7 +35,15 @@ class ForcedReason:
     kind: ClassVar[str] = "forced"
 
 
-Reason = DirectReason | DependencyReason | GlobalReason | ForcedReason
+@dataclass(frozen=True)
+class FallbackReason:
+    """The base commit could not be determined, so everything is affected (§6.5)."""
+
+    why: str
+    kind: ClassVar[str] = "fallback"
+
+
+Reason = DirectReason | DependencyReason | GlobalReason | ForcedReason | FallbackReason
 
 
 @dataclass(frozen=True)

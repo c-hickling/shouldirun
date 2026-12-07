@@ -17,3 +17,11 @@ class GitError(ShouldirunError):
     """A git command failed, or the base commit could not be resolved."""
 
     exit_code = 2
+
+
+class UnknownBaseError(GitError):
+    """No trustworthy base commit; settings.on_unknown_base decides what happens."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.why = why
