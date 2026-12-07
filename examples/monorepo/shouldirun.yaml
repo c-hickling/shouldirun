@@ -1,0 +1,26 @@
+version: 1
+
+settings:                      # optional; defaults shown
+  default_branch: main         # used for local runs and new-branch pushes
+  on_unknown_base: all         # all | error   (see §6.5)
+
+global_triggers:               # optional
+  - azure-pipelines.yml
+  - .github/workflows/**
+  - uv.lock
+
+components:                    # required, at least one
+  shared:
+    paths: ["libs/shared/**"]
+
+  api:
+    paths: ["services/api/**"]
+    depends_on: [shared]
+
+  worker:
+    paths: ["services/worker/**"]
+    depends_on: [shared]
+
+  web:
+    paths: ["apps/web/**"]
+    ignore: ["apps/web/**/*.md"]
