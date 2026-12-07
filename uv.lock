@@ -878,7 +878,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "typer", specifier = ">=0.12" }]
+requires-dist = [{ name = "typer", specifier = ">=0.16" }]
 
 [package.metadata.requires-dev]
 dev = [

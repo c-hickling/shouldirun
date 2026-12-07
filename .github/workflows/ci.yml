@@ -41,6 +41,17 @@ jobs:
       - run: uv sync --locked
       - run: uv run pytest
 
+  test-lowest:
+    # Install the lowest versions pyproject.toml allows, so declared minimums stay honest.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.11"
+      - run: uv run --isolated --resolution lowest-direct pytest
+
   package:
     runs-on: ubuntu-latest
     steps:
