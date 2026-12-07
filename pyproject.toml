@@ -7,7 +7,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = [
-    "pathspec>=0.12",
+    "pathspec>=1.0",
     "pydantic>=2.7",
     "pyyaml>=6.0.2",
     "typer>=0.16",

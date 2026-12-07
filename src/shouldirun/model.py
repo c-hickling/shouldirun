@@ -1,0 +1,50 @@
+"""Result types produced by the detection engine."""
+
+from dataclasses import dataclass
+from typing import ClassVar
+
+
+@dataclass(frozen=True)
+class DirectReason:
+    """The component owns these changed files."""
+
+    files: tuple[str, ...]
+    kind: ClassVar[str] = "direct"
+
+
+@dataclass(frozen=True)
+class DependencyReason:
+    """The component depends (possibly transitively) on an affected component."""
+
+    via: str
+    kind: ClassVar[str] = "dependency"
+
+
+@dataclass(frozen=True)
+class GlobalReason:
+    """These changed files matched a global trigger."""
+
+    files: tuple[str, ...]
+    kind: ClassVar[str] = "global"
+
+
+Reason = DirectReason | DependencyReason | GlobalReason
+
+
+@dataclass(frozen=True)
+class ComponentResult:
+    name: str
+    affected: bool
+    reasons: tuple[Reason, ...]
+
+
+@dataclass(frozen=True)
+class Detection:
+    components: tuple[ComponentResult, ...]
+    changed_files: tuple[str, ...]
+    unowned_files: tuple[str, ...]
+
+    @property
+    def affected(self) -> tuple[str, ...]:
+        """Names of affected components, in config order."""
+        return tuple(c.name for c in self.components if c.affected)
