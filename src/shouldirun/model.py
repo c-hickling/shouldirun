@@ -48,3 +48,11 @@ class Detection:
     def affected(self) -> tuple[str, ...]:
         """Names of affected components, in config order."""
         return tuple(c.name for c in self.components if c.affected)
+
+
+@dataclass(frozen=True)
+class BaseRef:
+    """The commit HEAD is compared against, and how it was chosen."""
+
+    sha: str
+    source: str
