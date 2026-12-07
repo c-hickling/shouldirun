@@ -1,0 +1,63 @@
+# shouldirun gating its own workflow: only the jobs for affected components run.
+name: Dogfood
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: dogfood-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      any: ${{ steps.gate.outputs.any }}
+      components: ${{ steps.gate.outputs.components }}
+      tests: ${{ steps.gate.outputs.tests }}
+      docs: ${{ steps.gate.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the diff needs history
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv run shouldirun changed --format github
+        id: gate
+
+  per-component:
+    needs: detect
+    if: needs.detect.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        component: ${{ fromJSON(needs.detect.outputs.components) }}
+    steps:
+      - run: echo "would build and test ${{ matrix.component }}"
+
+  tests:
+    # Gate on `tests`, not `package`: tests depends_on package, so it covers both.
+    needs: detect
+    if: needs.detect.outputs.tests == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv run pytest -q
+
+  docs:
+    needs: detect
+    if: needs.detect.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "docs changed"

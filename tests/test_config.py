@@ -80,7 +80,7 @@ def test_invalid_name_is_rejected() -> None:
         parse(cfg(Api={"paths": ["a"]}))
 
 
-@pytest.mark.parametrize("name", ["any", "affected"])
+@pytest.mark.parametrize("name", ["any", "affected", "components"])
 def test_reserved_name_is_rejected(name: str) -> None:
     with pytest.raises(ConfigError, match=rf"components\.{name}: '{name}' is reserved"):
         parse(cfg(**{name: {"paths": ["a"]}}))

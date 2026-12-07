@@ -1,0 +1,47 @@
+# shouldirun on Azure Pipelines. Point a pipeline in Azure DevOps at this file to run the
+# checklist in docs/azure-verification.md.
+trigger:
+  batch: true # several pushes can share one build; the base is the last successful build
+  branches:
+    include: [main]
+
+pr:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: Detect
+    steps:
+      - checkout: self
+        fetchDepth: 0 # the diff needs history
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.13"
+      - script: python -m pip install .
+        displayName: Install shouldirun from this checkout
+      - script: shouldirun changed --format azure
+        name: gate
+        displayName: Detect affected components
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken) # needed to find the last successful build
+
+  - job: Tests
+    dependsOn: Detect
+    # Gate on `tests`, not `package`: tests depends_on package, so it covers both.
+    condition: eq(dependencies.Detect.outputs['gate.tests'], 'true')
+    steps:
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: "3.13"
+      - script: python -m pip install uv && uv run pytest -q
+        displayName: Run the test suite
+
+  - job: Docs
+    dependsOn: Detect
+    condition: eq(dependencies.Detect.outputs['gate.docs'], 'true')
+    steps:
+      - checkout: none
+      - script: echo "docs changed"

@@ -189,3 +189,127 @@ def test_conflicting_change_sources_are_usage_errors(
     result = runner.invoke(app, ["changed", *args])
     assert result.exit_code == 1
     assert "only one of --files, --all and --base" in result.stderr
+
+
+def github_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, event: str, payload: object
+) -> None:
+    path = tmp_path / "event.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
+
+
+def test_cli_github_push(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    main_sha = make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"libs/shared/u.py": "changed"})
+    github_env(monkeypatch, tmp_path, "push", {"before": main_sha})
+    monkeypatch.chdir(repo.path)
+    out = run_json()
+    assert out["affected"] == ["shared", "api", "worker"]
+    assert out["base"]["source"] == "github: push before"
+
+
+def test_cli_unknown_base_falls_back_to_all(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    github_env(monkeypatch, tmp_path, "workflow_dispatch", {})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "json"])
+    assert result.exit_code == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["affected"] == ["shared", "api", "worker", "web"]
+    assert out["components"]["web"]["reasons"][0]["kind"] == "fallback"
+    assert "warning: could not determine the base commit" in result.stderr
+
+
+def test_cli_unknown_base_error_setting(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    repo.commit(
+        {
+            "shouldirun.yaml": EXAMPLE_CONFIG.replace(
+                "on_unknown_base: all", "on_unknown_base: error"
+            )
+        }
+    )
+    github_env(monkeypatch, tmp_path, "workflow_dispatch", {})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed"])
+    assert result.exit_code == 2
+    assert "could not determine the base commit: github event 'workflow_dispatch'" in result.stderr
+
+
+def test_cli_azure_ci_uses_patched_http(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    main_sha = make_monorepo(repo)
+    repo.commit({"apps/web/main.ts": "changed"})
+    for key, value in {
+        "TF_BUILD": "True",
+        "BUILD_REASON": "IndividualCI",
+        "SYSTEM_COLLECTIONURI": "https://dev.azure.com/org/",
+        "SYSTEM_TEAMPROJECT": "p",
+        "SYSTEM_DEFINITIONID": "1",
+        "BUILD_SOURCEBRANCH": "refs/heads/main",
+        "SYSTEM_ACCESSTOKEN": "tok",
+    }.items():
+        monkeypatch.setenv(key, value)
+    body = json.dumps({"count": 1, "value": [{"sourceVersion": main_sha, "buildNumber": "42"}]})
+    monkeypatch.setattr("shouldirun.cli.urllib_get", lambda url, headers: body.encode())
+    monkeypatch.chdir(repo.path)
+    out = run_json()
+    assert out["affected"] == ["web"]
+    assert out["base"]["source"] == "azure: last successful build 42"
+
+
+def test_cli_format_azure(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/main.ts": "changed"})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "azure"])
+    assert result.exit_code == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines
+    assert all(line.startswith("##vso[") for line in lines)
+    assert "##vso[task.setvariable variable=web;isOutput=true]true" in lines
+    assert "Component" in result.stderr
+
+
+def test_cli_format_github(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/main.ts": "changed"})
+    out = tmp_path / "gh_out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "github"])
+    assert result.exit_code == 0, result.stderr
+    assert 'components=["web"]' in out.read_text(encoding="utf-8")
+    assert "##vso" not in result.stdout
+
+
+def test_cli_format_github_without_output_env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "github"])
+    assert result.exit_code == 1
+    assert "GITHUB_OUTPUT is not set" in result.stderr
+
+
+def test_cli_azure_warning_goes_to_stdout_as_logissue(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    repo.branch("other")
+    unrelated = repo.commit({"apps/web/main.ts": "other"})
+    repo.checkout("main")
+    repo.branch("feat")
+    repo.commit({"libs/shared/u.py": "feat"})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "azure", "--base", unrelated])
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.startswith("##vso[task.logissue type=warning]base ")

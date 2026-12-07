@@ -13,6 +13,7 @@ from shouldirun.model import (
     DependencyReason,
     Detection,
     DirectReason,
+    FallbackReason,
     ForcedReason,
     GlobalReason,
     Reason,
@@ -75,13 +76,22 @@ def detect(config: Config, changed_files: Iterable[str]) -> Detection:
     )
 
 
-def detect_all(config: Config) -> Detection:
-    """Mark every component affected (``--all``), without looking at any files."""
+def _everything(config: Config, reason: Reason) -> Detection:
     return Detection(
         components=tuple(
-            ComponentResult(name=name, affected=True, reasons=(ForcedReason(),))
+            ComponentResult(name=name, affected=True, reasons=(reason,))
             for name in config.components
         ),
         changed_files=(),
         unowned_files=(),
     )
+
+
+def detect_all(config: Config) -> Detection:
+    """Mark every component affected (``--all``), without looking at any files."""
+    return _everything(config, ForcedReason())
+
+
+def detect_fallback(config: Config, why: str) -> Detection:
+    """Mark every component affected because the base commit is unknown (§6.5)."""
+    return _everything(config, FallbackReason(why))

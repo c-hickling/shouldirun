@@ -12,6 +12,7 @@ from shouldirun.model import (
     DependencyReason,
     Detection,
     DirectReason,
+    FallbackReason,
     ForcedReason,
     GlobalReason,
     Reason,
@@ -170,3 +171,18 @@ def test_table_without_base_has_no_base_line() -> None:
     buf = io.StringIO()
     render_table(D, Console(file=buf, width=120, color_system=None))
     assert "base " not in buf.getvalue()
+
+
+def test_json_fallback_reason() -> None:
+    d = Detection(
+        components=(ComponentResult("a", True, (FallbackReason("why"),)),),
+        changed_files=(),
+        unowned_files=(),
+    )
+    assert to_dict(d)["components"]["a"]["reasons"] == [{"kind": "fallback", "why": "why"}]
+
+
+def test_describe_fallback() -> None:
+    assert describe_reason(FallbackReason("no successful build yet")) == (
+        "fallback: no successful build yet"
+    )

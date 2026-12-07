@@ -3,7 +3,7 @@
 import json
 from typing import Any, TextIO
 
-from shouldirun.model import DependencyReason, Detection, ForcedReason, Reason
+from shouldirun.model import DependencyReason, Detection, FallbackReason, ForcedReason, Reason
 
 SCHEMA_VERSION = 1
 
@@ -13,6 +13,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
         return {"kind": reason.kind, "via": reason.via}
     if isinstance(reason, ForcedReason):
         return {"kind": reason.kind}
+    if isinstance(reason, FallbackReason):
+        return {"kind": reason.kind, "why": reason.why}
     return {"kind": reason.kind, "files": list(reason.files)}
 
 

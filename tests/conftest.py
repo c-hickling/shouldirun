@@ -24,6 +24,17 @@ def clean_git_env(
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
 
 
+CI_PREFIXES = ("GITHUB_", "RUNNER_", "BUILD_", "SYSTEM_", "AGENT_")
+
+
+@pytest.fixture(autouse=True)
+def clean_ci_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hide the real CI environment (our own CI runs in GitHub Actions) from every test."""
+    for key in list(os.environ):
+        if key == "TF_BUILD" or key.startswith(CI_PREFIXES):
+            monkeypatch.delenv(key)
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Repo:
     return init_repo(tmp_path / "repo")

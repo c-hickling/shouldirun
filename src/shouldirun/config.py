@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from shouldirun.errors import ConfigError
 
 COMPONENT_NAME_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-RESERVED_NAMES = frozenset({"any", "affected"})
+RESERVED_NAMES = frozenset({"any", "affected", "components"})  # CI output names
 
 Pattern = Annotated[str, Field(min_length=1)]
 

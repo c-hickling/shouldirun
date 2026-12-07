@@ -3,7 +3,14 @@
 from rich.console import Console
 from rich.table import Table
 
-from shouldirun.model import DependencyReason, Detection, DirectReason, ForcedReason, Reason
+from shouldirun.model import (
+    DependencyReason,
+    Detection,
+    DirectReason,
+    FallbackReason,
+    ForcedReason,
+    Reason,
+)
 
 
 def _files(files: tuple[str, ...]) -> str:
@@ -18,6 +25,8 @@ def describe_reason(reason: Reason) -> str:
         return f"depends on {reason.via}"
     if isinstance(reason, ForcedReason):
         return "forced (--all)"
+    if isinstance(reason, FallbackReason):
+        return f"fallback: {reason.why}"
     return f"global trigger: {_files(reason.files)}"
 
 
