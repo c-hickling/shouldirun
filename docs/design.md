@@ -145,7 +145,9 @@ This is the part that most hand-rolled scripts get wrong, so it is explicit and 
 
 ### 6.1 Order of precedence
 
-1. `--files a b c`: skip git entirely. No base is involved.
+`--files`, `--all` and `--base` are mutually exclusive (using more than one is a usage error, exit `1`), because quietly preferring one would drop the others: `--files x --all` would under-build. Without any of them, the base comes from CI detection or the local default.
+
+1. `--files a --files b`: skip git entirely. No base is involved.
 2. `--all`: no diff needed.
 3. `--base <ref>`: use the ref as given.
 4. **CI auto-detection** (§6.2–6.3), based on environment variables.
