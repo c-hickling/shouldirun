@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import typer
 from typer.testing import CliRunner
 
 from shouldirun import __version__
@@ -155,3 +156,64 @@ def test_default_config_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     result = runner.invoke(app, ["changed", "--files", "a/x", "--format", "json"])
     assert result.exit_code == 0, result.stderr
     assert json.loads(result.stdout)["affected"] == ["a"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["changed", "--format", "xml", "--files", "a"], ["changed", "--bogus"], ["nonexistent"]],
+)
+def test_usage_errors_exit_1(
+    args: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["shouldirun", *args])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_main_propagates_command_exit_code(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["shouldirun", "validate", "--config", "nope.yaml"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    assert "config file not found" in capsys.readouterr().err
+
+
+def test_main_success_exits_0(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "argv", ["shouldirun", "validate", "--config", EXAMPLE])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 0
+
+
+def test_files_value_with_newlines_is_split() -> None:
+    result = runner.invoke(
+        app,
+        [
+            "changed",
+            "--config",
+            EXAMPLE,
+            "--files",
+            "apps/web/a.ts\r\nservices/api/a.py\n",
+            "--format",
+            "json",
+        ],
+    )
+    assert result.exit_code == 0, result.stderr
+    out = json.loads(result.stdout)
+    assert out["affected"] == ["api", "web"]
+    assert out["changed_files"] == ["apps/web/a.ts", "services/api/a.py"]
+
+
+def test_abort_exits_1(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def aborted(*args: object, **kwargs: object) -> None:
+        raise typer.Abort()
+
+    monkeypatch.setattr("shouldirun.cli.app", aborted)
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    assert capsys.readouterr().err == "error: aborted\n"

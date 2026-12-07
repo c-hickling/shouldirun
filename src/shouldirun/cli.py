@@ -26,6 +26,12 @@ app = typer.Typer(
 
 DEFAULT_CONFIG = Path("shouldirun.yaml")
 
+# Base class of Click's usage and parameter errors. Typer >=0.2x vendors Click and older
+# Typer uses the click package, so find it through a public Typer class rather than importing.
+_CLICK_EXCEPTION: type[Exception] = next(
+    c for c in typer.BadParameter.__mro__ if c.__name__ == "ClickException"
+)
+
 ConfigOption = Annotated[
     Path, typer.Option("--config", help="Path to the config file.", show_default=True)
 ]
@@ -93,7 +99,9 @@ def changed(
     with _errors():
         if files is None:
             raise ShouldirunError("git-based detection is not available yet; pass --files")
-        detection = detect(load_config(config), files)
+        # A value may hold several paths, e.g. --files "$(git diff --name-only ...)".
+        paths = [line for value in files for line in value.splitlines()]
+        detection = detect(load_config(config), paths)
         if output_format is OutputFormat.json:
             render_json(detection, sys.stdout)
         else:
@@ -121,4 +129,13 @@ def graph(
 
 
 def main() -> None:
-    app()
+    """Console-script entry point. Usage errors exit 1; exit 2 is reserved for git errors."""
+    try:
+        code = app(standalone_mode=False)
+    except _CLICK_EXCEPTION as exc:
+        typer.echo(f"error: {exc}", err=True)
+        sys.exit(1)
+    except typer.Abort:
+        typer.echo("error: aborted", err=True)
+        sys.exit(1)
+    sys.exit(code if isinstance(code, int) else 0)

@@ -19,7 +19,7 @@ def anchor(pattern: str) -> str:
 
 def normalize_path(path: str) -> str:
     """Turn a user- or git-supplied path into a POSIX, repo-relative path."""
-    path = path.replace("\\", "/")
+    path = path.rstrip("\r").replace("\\", "/")
     while path.startswith(("./", "/")):
         path = path[2:] if path.startswith("./") else path[1:]
     return path

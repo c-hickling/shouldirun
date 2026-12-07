@@ -157,3 +157,42 @@ def test_load_config_empty_or_non_mapping(tmp_path: Path, text: str) -> None:
     p.write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match=r"expected a mapping at the top level"):
         load_config(p)
+
+
+def test_duplicate_component_key_is_rejected(tmp_path: Path) -> None:
+    p = tmp_path / "shouldirun.yaml"
+    p.write_text(
+        "version: 1\ncomponents:\n  api: {paths: [a]}\n  api: {paths: [b]}\n", encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match=r"duplicate key 'api' \(line 4, column 3\)"):
+        load_config(p)
+
+
+def test_config_path_is_directory(tmp_path: Path) -> None:
+    with pytest.raises(ConfigError, match=r"cannot read config file"):
+        load_config(tmp_path)
+
+
+def test_config_not_utf8(tmp_path: Path) -> None:
+    p = tmp_path / "shouldirun.yaml"
+    p.write_bytes(b"version: 1\ncomponents: {a: {paths: ['\xff']}}\n")
+    with pytest.raises(ConfigError, match=r"cannot read config file"):
+        load_config(p)
+
+
+def test_yaml_error_reports_problem_and_location(tmp_path: Path) -> None:
+    p = tmp_path / "shouldirun.yaml"
+    p.write_text("version: 1\ncomponents: [\n", encoding="utf-8")
+    with pytest.raises(ConfigError) as exc:
+        load_config(p)
+    message = str(exc.value)
+    assert "invalid YAML: expected the node content" in message
+    assert "(line 3, column 1)" in message
+    assert "while parsing" not in message
+
+
+def test_unhashable_yaml_key_is_a_config_error(tmp_path: Path) -> None:
+    p = tmp_path / "shouldirun.yaml"
+    p.write_text("version: 1\ncomponents:\n  ? [a, b]\n  : {paths: [a]}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"invalid YAML: found unhashable key"):
+        load_config(p)

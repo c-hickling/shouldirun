@@ -64,3 +64,7 @@ def test_ignore_removes_file_for_that_component_only() -> None:
 def test_file_with_several_owners() -> None:
     m = Matcher(make({"b": {"paths": ["libs/**"]}, "a": {"paths": ["libs/**"]}}))
     assert m.owners("libs/x.py") == ["b", "a"]
+
+
+def test_normalize_path_strips_carriage_return() -> None:
+    assert normalize_path("uv.lock\r") == "uv.lock"

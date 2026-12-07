@@ -20,7 +20,9 @@ def describe_reason(reason: Reason) -> str:
 
 
 def render_table(detection: Detection, console: Console) -> None:
-    table = Table("Component", "Affected", "Reason")
+    table = Table("Component", "Affected")
+    # CI logs are not terminals; Rich assumes 80 columns there. Wrap, never truncate, paths.
+    table.add_column("Reason", overflow="fold")
     for c in detection.components:
         table.add_row(
             c.name,
@@ -28,9 +30,14 @@ def render_table(detection: Detection, console: Console) -> None:
             "; ".join(describe_reason(r) for r in c.reasons),
         )
     console.print(table)
+    n_files = len(detection.changed_files)
     console.print(
-        f"{len(detection.changed_files)} changed files, "
-        f"{len(detection.affected)} of {len(detection.components)} components affected"
+        f"{n_files} changed file{'' if n_files == 1 else 's'}, "
+        f"{len(detection.affected)} of {len(detection.components)} components affected",
+        overflow="fold",
     )
     if detection.unowned_files:
-        console.print(f"Unowned files (affect nothing): {', '.join(detection.unowned_files)}")
+        console.print(
+            f"Unowned files (affect nothing): {', '.join(detection.unowned_files)}",
+            overflow="fold",
+        )

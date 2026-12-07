@@ -108,3 +108,28 @@ def test_render_graph_text() -> None:
     assert render_graph_text(cfg) == (
         "shared\napi -> shared\nworker -> shared\nweb\ngateway -> api, worker\n"
     )
+
+
+def test_render_table_does_not_truncate_long_paths() -> None:
+    long_path = "libs/shared/some/deeply/nested/package/module_with_a_long_name.py"
+    d = Detection(
+        components=(ComponentResult("shared", True, (DirectReason((long_path,)),)),),
+        changed_files=(long_path,),
+        unowned_files=(),
+    )
+    buf = io.StringIO()
+    render_table(d, Console(file=buf, width=60, color_system=None))
+    out = buf.getvalue()
+    assert "…" not in out
+    assert "module_with_a_long_name.py" in out
+
+
+def test_render_table_singular_file() -> None:
+    d = Detection(
+        components=(ComponentResult("a", True, (DirectReason(("x",)),)),),
+        changed_files=("x",),
+        unowned_files=(),
+    )
+    buf = io.StringIO()
+    render_table(d, Console(file=buf, width=120, color_system=None))
+    assert "1 changed file, 1 of 1 components affected" in buf.getvalue()
