@@ -1,4 +1,6 @@
+import importlib.metadata
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +22,11 @@ def test_version_flag_prints_name_and_version() -> None:
 
 
 def test_version_matches_package_metadata() -> None:
-    assert __version__ == "0.1.0.dev0"
+    assert __version__ == importlib.metadata.version("shouldirun")
+
+
+def test_version_is_release() -> None:
+    assert not re.search(r"dev|rc|a|b", __version__)
 
 
 def test_no_arguments_shows_help_and_exits_zero() -> None:
