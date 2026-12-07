@@ -67,3 +67,8 @@ jobs:
           uv venv /tmp/wheel-venv
           uv pip install --python /tmp/wheel-venv dist/*.whl
           /tmp/wheel-venv/bin/shouldirun --version
+      - name: Install the sdist in a clean venv and run it
+        run: |
+          uv venv /tmp/sdist-venv
+          uv pip install --python /tmp/sdist-venv dist/*.tar.gz
+          /tmp/sdist-venv/bin/shouldirun --version
