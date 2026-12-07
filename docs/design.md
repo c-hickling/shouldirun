@@ -297,7 +297,7 @@ src/shouldirun/
 - `ci/*` resolvers receive the environment as a `Mapping[str, str]` and an injected HTTP getter. They never read `os.environ` directly, so tests just pass dicts.
 - Output formatters take a `Detection` plus a writable stream. Nothing prints directly.
 
-**Dependencies:** `typer` (brings `click` and `rich`), `pydantic>=2`, `pyyaml`, `pathspec`. Nothing else at runtime. Python 3.11–3.13.
+**Dependencies:** `typer` (brings `click` and `rich`), `pydantic>=2`, `pyyaml`, `pathspec`. Nothing else at runtime. Python 3.11–3.14.
 
 ## 10. Testing strategy
 
@@ -329,7 +329,7 @@ Each phase ends with something working, merged to `main` and green in CI.
 
 - uv project with a `src/` layout, `pyproject.toml`, a console-script entry point, and a `--version` that works.
 - Ruff (lint and format), mypy `--strict`, pre-commit, LICENSE (MIT).
-- GitHub Actions `ci.yml`: lint, type check, and pytest on 3.11/3.12/3.13 with the coverage gate.
+- GitHub Actions `ci.yml`: lint, type check, and pytest on 3.11–3.14 with the coverage gate.
 - Check that the name is free on PyPI.
 
 **Done when:** `uv run shouldirun --version` works and CI is green on a placeholder test.
