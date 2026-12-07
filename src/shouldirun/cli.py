@@ -2,7 +2,7 @@
 
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from enum import StrEnum
@@ -20,6 +20,8 @@ from shouldirun.config import Config, load_config
 from shouldirun.engine import detect, detect_all, detect_fallback
 from shouldirun.errors import GitError, ShouldirunError, UnknownBaseError
 from shouldirun.git import Git
+from shouldirun.outputs.azure import azure_warning, render_azure
+from shouldirun.outputs.github import github_warning, render_github
 from shouldirun.outputs.graph import render_graph_text
 from shouldirun.outputs.json import render_json
 from shouldirun.outputs.table import render_table
@@ -51,6 +53,8 @@ ConfigOption = Annotated[
 class OutputFormat(StrEnum):
     table = "table"
     json = "json"
+    azure = "azure"
+    github = "github"
 
 
 class GraphFormat(StrEnum):
@@ -65,6 +69,15 @@ def _load(explicit: Path | None, git: Git | None) -> tuple[Path, Config]:
 
 def _warn(message: str) -> None:
     typer.echo(f"warning: {message}", err=True)
+
+
+def _warner(output_format: OutputFormat) -> Callable[[str], None]:
+    """Warnings in the CI system's own syntax, so they show up as annotations."""
+    if output_format is OutputFormat.azure:
+        return lambda message: typer.echo(azure_warning(message))
+    if output_format is OutputFormat.github:
+        return lambda message: typer.echo(github_warning(message))
+    return _warn
 
 
 @contextmanager
@@ -129,6 +142,12 @@ def changed(
         # under-build. Make the conflict an error instead.
         if sum((files is not None, all_, base is not None)) > 1:
             raise ShouldirunError("use only one of --files, --all and --base")
+        github_output = os.environ.get("GITHUB_OUTPUT")
+        if output_format is OutputFormat.github and not github_output:
+            raise ShouldirunError(
+                "GITHUB_OUTPUT is not set; --format github only works inside GitHub Actions"
+            )
+        warn = _warner(output_format)
         git = Git.discover(Path.cwd())
         _, cfg = _load(config, git)
         if files is not None:
@@ -144,11 +163,11 @@ def changed(
                 )
             try:
                 base_ref = resolve_base(git, cfg.settings, base, os.environ, urllib_get)
-                files_changed = changed_files(git, base_ref, _warn)
+                files_changed = changed_files(git, base_ref, warn)
             except UnknownBaseError as exc:
                 if cfg.settings.on_unknown_base != "all":
                     raise GitError(f"could not determine the base commit: {exc.why}") from None
-                _warn(
+                warn(
                     f"could not determine the base commit ({exc.why}); marking every "
                     "component affected (settings.on_unknown_base: all)"
                 )
@@ -157,8 +176,18 @@ def changed(
                 detection = replace(detect(cfg, files_changed), base=base_ref, head=git.head())
         if output_format is OutputFormat.json:
             render_json(detection, sys.stdout)
-        else:
+        elif output_format is OutputFormat.table:
             render_table(detection, Console(highlight=False))
+        else:
+            # Machine output for the CI system; the human-readable table goes to stderr.
+            render_table(detection, Console(stderr=True, highlight=False))
+            if output_format is OutputFormat.azure:
+                render_azure(detection, sys.stdout)
+            else:
+                summary = os.environ.get("GITHUB_STEP_SUMMARY")
+                render_github(
+                    detection, Path(str(github_output)), Path(summary) if summary else None
+                )
 
 
 @app.command()

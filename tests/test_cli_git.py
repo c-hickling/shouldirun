@@ -263,3 +263,53 @@ def test_cli_azure_ci_uses_patched_http(repo: Repo, monkeypatch: pytest.MonkeyPa
     out = run_json()
     assert out["affected"] == ["web"]
     assert out["base"]["source"] == "azure: last successful build 42"
+
+
+def test_cli_format_azure(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/main.ts": "changed"})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "azure"])
+    assert result.exit_code == 0, result.stderr
+    lines = result.stdout.splitlines()
+    assert lines
+    assert all(line.startswith("##vso[") for line in lines)
+    assert "##vso[task.setvariable variable=web;isOutput=true]true" in lines
+    assert "Component" in result.stderr
+
+
+def test_cli_format_github(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    repo.branch("feat")
+    repo.commit({"apps/web/main.ts": "changed"})
+    out = tmp_path / "gh_out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "github"])
+    assert result.exit_code == 0, result.stderr
+    assert 'components=["web"]' in out.read_text(encoding="utf-8")
+    assert "##vso" not in result.stdout
+
+
+def test_cli_format_github_without_output_env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    make_monorepo(repo)
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "github"])
+    assert result.exit_code == 1
+    assert "GITHUB_OUTPUT is not set" in result.stderr
+
+
+def test_cli_azure_warning_goes_to_stdout_as_logissue(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    make_monorepo(repo)
+    repo.branch("other")
+    unrelated = repo.commit({"apps/web/main.ts": "other"})
+    repo.checkout("main")
+    repo.branch("feat")
+    repo.commit({"libs/shared/u.py": "feat"})
+    monkeypatch.chdir(repo.path)
+    result = runner.invoke(app, ["changed", "--format", "azure", "--base", unrelated])
+    assert result.exit_code == 0, result.stderr
+    assert result.stdout.startswith("##vso[task.logissue type=warning]base ")
