@@ -132,7 +132,7 @@ def detect(config: Config, changed_files: Sequence[str]) -> Detection
 ```
 
 1. **Normalize** paths to POSIX and repo-relative, and drop duplicates.
-2. **Global triggers.** If any file matches a global trigger, every component is affected with reason `global(file=…)`. Steps 3–4 still run so the output can show direct reasons too.
+2. **Global triggers.** If any file matches a global trigger, every component is affected with reason `global(files=[…])`. Steps 3–4 still run so the output can show direct reasons too.
 3. **Direct matching.** For each component, collect the changed files that match `paths` and don't match `ignore`. A non-empty set means the component is directly affected with reason `direct(files=[…])`.
 4. **Dependency expansion.** Build the reverse graph (`shared → {api, worker}`). Breadth-first search from every directly affected component. Each newly reached component gets reason `dependency(via=<the component it was reached from>)`. Cycles can't occur because validation already rejected them. The BFS still keeps a visited set.
 5. **Assemble** a `Detection`: per-component `affected` and `reasons`, the ordered list of affected names (in config order, so output is stable), the unowned files, and the inputs (base, head, file list) for traceability.
@@ -212,7 +212,7 @@ There is deliberately no `previous-commit` option, because that is the silent un
 ## 7. CLI
 
 ```text
-shouldirun changed  [--format table|json|azure|github] [--base REF] [--files F ...] [--all] [--config PATH]
+shouldirun changed  [--format table|json|azure|github] [--base REF] [--files F]... (repeatable) [--all] [--config PATH]
 shouldirun validate [--strict] [--config PATH]
 shouldirun graph    [--format text|mermaid] [--config PATH]
 ```
