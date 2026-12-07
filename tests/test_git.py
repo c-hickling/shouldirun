@@ -116,5 +116,7 @@ def test_discover_broken_repo_reports_git_error(tmp_path: Path) -> None:
     broken = tmp_path / "broken"
     broken.mkdir()
     (broken / ".git").write_text("gitdir: /nonexistent\n", encoding="utf-8")
-    with pytest.raises(GitError, match=r"not a git repository: "):
+    # git's wording for a broken .git varies by version ("not a git repository: (null)",
+    # "gitfile does not point to a valid repository: ..."), so assert the shape, not the text.
+    with pytest.raises(GitError, match=r"^git rev-parse --show-toplevel failed: fatal: \S"):
         Git.discover(broken)
