@@ -1,5 +1,6 @@
 """Command-line interface for shouldirun."""
 
+import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -14,9 +15,10 @@ from rich.console import Console
 from shouldirun import __version__
 from shouldirun.checks import config_warnings
 from shouldirun.ci import changed_files, resolve_base
+from shouldirun.ci.http import urllib_get
 from shouldirun.config import Config, load_config
-from shouldirun.engine import detect, detect_all
-from shouldirun.errors import GitError, ShouldirunError
+from shouldirun.engine import detect, detect_all, detect_fallback
+from shouldirun.errors import GitError, ShouldirunError, UnknownBaseError
 from shouldirun.git import Git
 from shouldirun.outputs.graph import render_graph_text
 from shouldirun.outputs.json import render_json
@@ -140,12 +142,19 @@ def changed(
                 raise GitError(
                     "not inside a git repository (or git is not installed); pass --files or --all"
                 )
-            base_ref = resolve_base(git, cfg.settings, base)
-            detection = replace(
-                detect(cfg, changed_files(git, base_ref, _warn)),
-                base=base_ref,
-                head=git.head(),
-            )
+            try:
+                base_ref = resolve_base(git, cfg.settings, base, os.environ, urllib_get)
+                files_changed = changed_files(git, base_ref, _warn)
+            except UnknownBaseError as exc:
+                if cfg.settings.on_unknown_base != "all":
+                    raise GitError(f"could not determine the base commit: {exc.why}") from None
+                _warn(
+                    f"could not determine the base commit ({exc.why}); marking every "
+                    "component affected (settings.on_unknown_base: all)"
+                )
+                detection = detect_fallback(cfg, exc.why)
+            else:
+                detection = replace(detect(cfg, files_changed), base=base_ref, head=git.head())
         if output_format is OutputFormat.json:
             render_json(detection, sys.stdout)
         else:
