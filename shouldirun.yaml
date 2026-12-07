@@ -1,0 +1,23 @@
+# shouldirun's own config: the tool gates this repository's CI (see .github/workflows/dogfood.yml).
+version: 1
+
+global_triggers:
+  - uv.lock
+  - pyproject.toml
+  - .github/workflows/**
+  - azure-pipelines.yml
+  - shouldirun.yaml
+
+components:
+  package:
+    paths: ["src/**"]
+
+  tests:
+    paths: ["tests/**"]
+    depends_on: [package]
+
+  docs:
+    paths: ["docs/**", "README.md"]
+
+  examples:
+    paths: ["examples/**"]
